@@ -1,10 +1,9 @@
 from flask import current_app
 import requests
-import shutil
 import json
 
-from .config import (MachineType, brew_archive_sessions_path, ferm_archive_sessions_path,
-                     still_archive_sessions_path, iSpindel_archive_sessions_path, tilt_archive_sessions_path)
+from .still_polling import new_still_session, FlaskThread
+from .config import MachineType
 
 ZYMATIC_LOCATION = {
     'PassThru': '0',
@@ -65,10 +64,19 @@ class PicoBrewSession:
         self.boiler_type = None   # Z machines have 2 different configurations: 1 (big) or 2 (small)
         self.data = []
 
+    def __del__(self):
+        if getattr(self, 'file', None):
+            try:
+                self.file.close()
+            except Exception:
+                pass
+
     def cleanup(self):
         if self.file and self.filepath:
             self.file.close()
-            shutil.move(str(self.filepath), str(brew_archive_sessions_path()))
+            from .config import SessionType
+            from .session_parser import archive_completed_session
+            archive_completed_session(SessionType.BREW, self.filepath, self.machine_type)
         self.file = None
         self.filepath = None
         self.created_at = None
@@ -97,10 +105,19 @@ class PicoStillSession:
         self.polling_thread = None
         self.data = []
 
+    def __del__(self):
+        if getattr(self, 'file', None):
+            try:
+                self.file.close()
+            except Exception:
+                pass
+
     def cleanup(self):
         if self.file and self.filepath:
             self.file.close()
-            shutil.move(str(self.filepath), str(still_archive_sessions_path()))
+            from .config import SessionType
+            from .session_parser import archive_completed_session
+            archive_completed_session(SessionType.PICOSTILL, self.filepath)
         self.file = None
         self.filepath = None
         self.uninit = True
@@ -117,7 +134,7 @@ class PicoStillSession:
         still_data_uri = 'http://{}/data'.format(self.ip_address)
         try:
             current_app.logger.debug('DEBUG: Retrieve PicoStill Data - {}'.format(still_data_uri))
-            r = requests.get(still_data_uri)
+            r = requests.get(still_data_uri, timeout=5)
             datastring = r.text.strip()
         except Exception as e:
             current_app.logger.error(f'exception occured communicating to picostill {still_data_uri} : {e}')
@@ -132,9 +149,6 @@ class PicoStillSession:
 
         if connect_failure:
             raise Exception(f'Failed to Start PicoStill Monitoring: {failure_message}')
-
-        from .still_polling import new_still_session
-        from .still_polling import FlaskThread
 
         thread = FlaskThread(target=new_still_session,
                              args=(self.ip_address, self.device_id),
@@ -154,10 +168,19 @@ class PicoFermSession:
         self.start_time = None
         self.data = []
 
+    def __del__(self):
+        if getattr(self, 'file', None):
+            try:
+                self.file.close()
+            except Exception:
+                pass
+
     def cleanup(self):
         if self.file and self.filepath:
             self.file.close()
-            shutil.move(str(self.filepath), str(ferm_archive_sessions_path()))
+            from .config import SessionType
+            from .session_parser import archive_completed_session
+            archive_completed_session(SessionType.PICOFERM, self.filepath)
         self.file = None
         self.filepath = None
         self.uninit = True
@@ -177,11 +200,19 @@ class iSpindelSession:
         self.start_time = None
         self.data = []
 
+    def __del__(self):
+        if getattr(self, 'file', None):
+            try:
+                self.file.close()
+            except Exception:
+                pass
+
     def cleanup(self):
         if self.file and self.filepath:
             self.file.close()
-            shutil.move(str(self.filepath), str(
-                iSpindel_archive_sessions_path()))
+            from .config import SessionType
+            from .session_parser import archive_completed_session
+            archive_completed_session(SessionType.ISPINDEL, self.filepath)
         self.file = None
         self.filepath = None
         self.uninit = True
@@ -202,11 +233,19 @@ class TiltSession:
         self.start_time = None
         self.data = []
 
+    def __del__(self):
+        if getattr(self, 'file', None):
+            try:
+                self.file.close()
+            except Exception:
+                pass
+
     def cleanup(self):
         if self.file and self.filepath:
             self.file.close()
-            shutil.move(str(self.filepath), str(
-                tilt_archive_sessions_path()))
+            from .config import SessionType
+            from .session_parser import archive_completed_session
+            archive_completed_session(SessionType.TILT, self.filepath)
         self.file = None
         self.filepath = None
         self.uninit = True
